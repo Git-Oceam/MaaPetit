@@ -1,3 +1,52 @@
+# 阎无殇鱼塘 V35 · 原始实测版
+
+**这是在自建八池鱼塘实机测试过的 V35 原版。** 代码基于 MaaPetit `v0.2.6-beta.6`。想看角色为什么朝这个位置抛竿，可以从 [单竿入口 `fish_once`](src/maapetit/agent/action/pond_fish.py#L892-L965) 开始。
+
+[定位算法导读](POND8-V35.md) · [原始源码快照](https://github.com/Git-Oceam/MaaPetit/tree/145ac45ba4dc95dba29635fe4fcd9e1c23cfb9ab) · [对照上游看改动](https://github.com/Git-Oceam/MaaPetit/commit/145ac45ba4dc95dba29635fe4fcd9e1c23cfb9ab) · [46 个文件的校验清单](POND8-V35.sha256)
+
+> [!IMPORTANT]
+> [官方草稿 PR #605](https://github.com/architect9331/MaaPetit/pull/605) 仅提交了**通用适配版，未经游戏实机测试**。查看原版请留在本分支。PR 的 [Files changed](https://github.com/architect9331/MaaPetit/pull/605/files) 展示的是适配代码。
+
+## 想看哪一段
+
+| 问题 | 直接看代码 |
+| --- | --- |
+| 怎么分辨单鱼、鱼群和夜间反光？ | [补检鱼影](src/maapetit/agent/action/pond_shadow.py#L335-L368) · [停步后用两帧选鱼](src/maapetit/agent/action/pond_logic.py#L102-L163) |
+| 鱼还在游，瞄准哪里？ | [估计游向和提前量](src/maapetit/agent/action/pond_aim.py#L33-L159) · [镜头转动后找回目标](src/maapetit/agent/action/pond_aim.py#L446-L503) |
+| 草岸遮住了部分准星怎么办？ | [红圈与白色虚线弧定位](src/maapetit/agent/action/pond_fish.py#L93-L285) |
+| 什么条件下松开鼠标？ | [按最新鱼影微调](src/maapetit/agent/action/pond_aim.py#L733-L856) · [重新确认白实线](src/maapetit/agent/coastal_vision.py#L4506-L4621) |
+
+## 从鱼影到抛竿
+
+例如，一条鱼连续向右游动，且前方仍有足够水面，程序会瞄在鱼身中心稍靠右的位置。如果两条鱼交叉，方向难以判断，就沿用当前鱼身中心。残缺的圆弧只能帮助找回准星，松手还要看白实线。
+
+```mermaid
+flowchart TD
+    A["停步，连续两帧确认鱼影"] --> B{"游向可靠且前方水面充足？"}
+    B -->|是| C["沿游向略微提前瞄准"]
+    B -->|否| D["瞄准鱼身或鱼群中心"]
+    C --> E{"检查准星"}
+    D --> E
+    E -->|红叉或白色虚线| F["调整落点，必要时重新找鱼"]
+    E -->|被遮挡| G["用连续两帧残弧辅助定位"]
+    G --> F
+    F -->|仍可调整| E
+    F -->|超时或无法到达| H["取消本次瞄准"]
+    E -->|白实线| I{"用新画面复核落点"}
+    I -->|需要微调| F
+    I -->|确认命中| J["松手抛竿"]
+```
+
+## 复现原版
+
+1. 本分支已包含定制源码，按[构建说明](BUILD.txt)使用对应版本的依赖即可。鱼影、岸线与抛竿控制模块需要配合使用。
+2. 在「阎无殇鱼塘」任务选择[鱼身居中 + 落点复核（默认）](tasks/Pond8.json#L197-L236)，内部选项为 `pond`。
+3. 角色手持鱼竿站在八池中央草地内圈，面朝沿岸前进方向，右侧临水。先用「只观察」核对岸线与鱼影，再试钓一竿。
+
+原版实测环境为 Windows 11、1920×1080 窗口、150% 系统缩放。下方保留 MaaPetit 上游项目说明，其中的官方下载链接提供上游发行版。
+
+---
+
 <div align="center">
 
 <img src="resource/icon.png" alt="MaaPetit" width="220" height="220" />
