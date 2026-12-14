@@ -28,6 +28,7 @@ import maapetit.agent.action.bazaar_bridge_fishing
 import maapetit.agent.action.claim_tasks
 import maapetit.agent.action.close_game
 import maapetit.agent.action.coastal_fishing
+import maapetit.agent.action.pond8
 import maapetit.agent.action.coastal_route_test
 import maapetit.agent.action.cooking
 import maapetit.agent.action.daily_config

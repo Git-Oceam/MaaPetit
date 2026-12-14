@@ -1,0 +1,481 @@
+{
+  "option": {
+    "Pond8_Mode": {
+      "type": "select",
+      "label": "阎无殇鱼塘运行方式",
+      "default_case": "observe",
+      "cases": [
+        {
+          "name": "observe",
+          "label": "只观察 · 不发送按键（默认）",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "mode": "observe"
+              }
+            }
+          }
+        },
+        {
+          "name": "walk",
+          "label": "试走 · 不抛竿，最多 30 秒",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "mode": "walk"
+              }
+            }
+          }
+        },
+        {
+          "name": "one",
+          "label": "试钓 · 最多完成一次收竿",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "mode": "one"
+              }
+            }
+          }
+        },
+        {
+          "name": "count",
+          "label": "按渔获条数 · 空竿不计",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "mode": "count"
+              }
+            }
+          },
+          "option": [
+            "Pond8_count"
+          ]
+        },
+        {
+          "name": "minutes",
+          "label": "按时长 · 到时完成当前一竿",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "mode": "minutes"
+              }
+            }
+          },
+          "option": [
+            "Pond8_minutes"
+          ]
+        },
+        {
+          "name": "loop",
+          "label": "持续运行 · 直到手动停止或触发保护",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "mode": "loop"
+              }
+            }
+          }
+        },
+        {
+          "name": "custom",
+          "label": "自定义停止条件 · 条数和时长任一达标",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "mode": "custom"
+              }
+            }
+          },
+          "option": [
+            "Pond8_CustomStopLimits"
+          ]
+        }
+      ]
+    },
+    "Pond8_CustomStopLimits": {
+      "type": "input",
+      "label": "$option.Fishing_CustomStopLimits.label",
+      "description": "条数与分钟可只填一项。两项都填时先到者生效，已抛出的一竿会收完。",
+      "min_filled": 1,
+      "min_filled_msg": "$option.Fishing_CustomStopLimits.min_filled_msg",
+      "inputs": [
+        {
+          "name": "target_catches",
+          "label": "$option.Fishing_CustomStopLimits.input.target_catches.label",
+          "description": "$option.Fishing_CustomStopLimits.input.target_catches.description",
+          "default": "",
+          "placeholder": "20",
+          "pipeline_type": "int",
+          "verify": "^[1-9][0-9]{0,3}$",
+          "pattern_msg": "可填范围为 1 至 9999"
+        },
+        {
+          "name": "max_duration_minutes",
+          "label": "$option.Fishing_CustomStopLimits.input.max_duration_minutes.label",
+          "description": "$option.Fishing_CustomStopLimits.input.max_duration_minutes.description",
+          "default": "",
+          "placeholder": "30",
+          "pipeline_type": "int",
+          "verify": "^([1-9][0-9]{0,2}|1[0-3][0-9]{2}|14[0-3][0-9]|1440)$",
+          "pattern_msg": "可填范围为 1 至 1440"
+        }
+      ],
+      "pipeline_override": {
+        "MaaPetit_Pond8": {
+          "custom_action_param": {
+            "custom_target_catches": "{target_catches}",
+            "custom_max_duration_minutes": "{max_duration_minutes}",
+            "mode": "custom"
+          }
+        }
+      }
+    },
+    "Pond8_NoCatchStop": {
+      "type": "input",
+      "label": "$option.CoastalFishing_NoCatchStop.label",
+      "description": "连续指定分钟没有确认渔获则停止。只有钓到鱼才重新计时，填 0 关闭。",
+      "inputs": [
+        {
+          "name": "minutes",
+          "label": "$option.CoastalFishing_NoCatchStop.input.minutes.label",
+          "default": "0",
+          "pipeline_type": "int",
+          "verify": "^(?:0|[1-9][0-9]{0,2})$",
+          "pattern_msg": "$option.CoastalFishing_NoCatchStop.input.minutes.pattern_msg"
+        }
+      ],
+      "pipeline_override": {
+        "MaaPetit_Pond8": {
+          "custom_action_param": {
+            "no_catch_stop_minutes": "{minutes}"
+          }
+        }
+      }
+    },
+    "Pond8_TargetQuality": {
+      "type": "select",
+      "label": "$option.Fishing_TargetQuality.label",
+      "description": "对原版识别器发现的金边鱼影设置优先级。鱼影金边和钓获后的品质是两项记录。",
+      "default_case": "all",
+      "cases": [
+        {
+          "name": "all",
+          "label": "$option.Fishing_TargetQuality.case.all",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "target_quality": "all"
+              }
+            }
+          }
+        },
+        {
+          "name": "gold_priority",
+          "label": "$option.Fishing_TargetQuality.case.gold_priority",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "target_quality": "gold_priority"
+              }
+            }
+          }
+        },
+        {
+          "name": "gold_only",
+          "label": "$option.CoastalFishing_TargetQuality.case.gold_only",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "target_quality": "gold_only"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Pond8_CastStrategy": {
+      "type": "select",
+      "label": "$option.CoastalFishing_CastStrategy.label",
+      "description": "默认瞄准鱼身或鱼群中心，连续确认游动时顺势微调，松手前复核落点。另可使用海岸落点复核微调或甩狙。",
+      "default_case": "pond",
+      "cases": [
+        {
+          "name": "pond",
+          "label": "鱼身居中 + 落点复核（默认）",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "cast_strategy": "pond"
+              }
+            }
+          }
+        },
+        {
+          "name": "center_recheck",
+          "label": "海岸落点复核微调",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "cast_strategy": "center_recheck"
+              }
+            }
+          }
+        },
+        {
+          "name": "flick_cast",
+          "label": "海岸甩狙 · 快速靠近再复核",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "cast_strategy": "flick_cast"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Pond8_AutoEat": {
+      "type": "switch",
+      "label": "$option.Fishing_AutoEat.label",
+      "description": "体力不足且便携餐食可用时按一次 Z，确认体力回升。关闭后遇到无力提示会停步。",
+      "default_case": "Yes",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "$option.common.on_recommended",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "auto_eat": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "$option.common.off",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "auto_eat": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Pond8_AutoRadiantScreenshot": {
+      "type": "switch",
+      "label": "$option.CoastalFishing_AutoRadiantScreenshot.label",
+      "description": "仅在识别到焕彩时保存游戏画面，默认关闭。截图遮挡 UID，保存在 config/fishing_screenshots。",
+      "default_case": "No",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "$option.common.on",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "auto_radiant_screenshot": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "$option.common.off",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "auto_radiant_screenshot": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Pond8_Sprint": {
+      "type": "switch",
+      "label": "空岸自动奔跑",
+      "default_case": "Yes",
+      "description": "确认直岸连续、没有鱼影、当前步行时才点按 Shift。关掉后仍会按住 W 连续前进。",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "开启",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "auto_sprint": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "关闭",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "auto_sprint": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Pond8_Stats": {
+      "type": "switch",
+      "label": "记录阎无殇鱼塘渔获",
+      "default_case": "Yes",
+      "description": "写入渔获日报。关闭后仍按目标条数停竿，本次不记账。浮窗可在设置里的钓鱼数据悬浮窗单独开关。",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "开启",
+          "option": [
+            "Pond8_RecordHarvest",
+            "Pond8_AutoRadiantScreenshot"
+          ],
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "record_stats": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "关闭",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "record_stats": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Pond8_RecordHarvest": {
+      "type": "switch",
+      "label": "统计钓获鱼类名称",
+      "default_case": "Yes",
+      "description": "从获得提示和新鱼展示识别鱼名。关闭后仍统计渔获、抛竿、进食和时长。",
+      "cases": [
+        {
+          "name": "Yes",
+          "label": "开启",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "record_harvest": true
+              }
+            }
+          }
+        },
+        {
+          "name": "No",
+          "label": "关闭",
+          "pipeline_override": {
+            "MaaPetit_Pond8": {
+              "custom_action_param": {
+                "record_harvest": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Pond8_count": {
+      "type": "input",
+      "label": "目标渔获（条）",
+      "min_filled": 1,
+      "min_filled_msg": "请输入目标渔获（条）",
+      "inputs": [
+        {
+          "name": "count",
+          "label": "目标渔获（条）",
+          "default": "10",
+          "placeholder": "1 至 9999",
+          "pipeline_type": "int",
+          "verify": "^[1-9][0-9]{0,3}$",
+          "pattern_msg": "可填范围为 1 至 9999"
+        }
+      ],
+      "pipeline_override": {
+        "MaaPetit_Pond8": {
+          "custom_action_param": {
+            "mode": "count",
+            "count": "{count}"
+          }
+        }
+      }
+    },
+    "Pond8_minutes": {
+      "type": "input",
+      "label": "巡钓时长（分钟）",
+      "min_filled": 1,
+      "min_filled_msg": "请输入巡钓时长（分钟）",
+      "inputs": [
+        {
+          "name": "minutes",
+          "label": "巡钓时长（分钟）",
+          "default": "30",
+          "placeholder": "1 至 1440",
+          "pipeline_type": "int",
+          "verify": "^([1-9][0-9]{0,2}|1[0-3][0-9]{2}|14[0-3][0-9]|1440)$",
+          "pattern_msg": "可填范围为 1 至 1440"
+        }
+      ],
+      "pipeline_override": {
+        "MaaPetit_Pond8": {
+          "custom_action_param": {
+            "mode": "minutes",
+            "minutes": "{minutes}"
+          }
+        }
+      }
+    }
+  },
+  "task": [
+    {
+      "name": "fishing_pond8",
+      "label": "阎无殇鱼塘",
+      "description": "手持鱼竿站在鱼塘内圈，右侧临水。空岸按住 W，转角自动调镜。默认在空岸点按左 Shift 加速，无力时按 Z 进食。仅适用于前台 16:9。设置 → 通用 → 钓鱼数据悬浮窗默认使用原生日报。可开启下方的「鱼塘本轮摘要」，折叠时查看今日、本轮、效率和品质。历史数据仍在统计页。",
+      "group": [
+        "periodic"
+      ],
+      "default_check": false,
+      "entry": "MaaPetit_Pond8",
+      "controller": [
+        "petit_windows"
+      ],
+      "option": [
+        "Pond8_Mode",
+        "Pond8_NoCatchStop",
+        "Pond8_TargetQuality",
+        "Pond8_CastStrategy",
+        "Pond8_Sprint",
+        "Pond8_AutoEat",
+        "Pond8_Stats"
+      ]
+    }
+  ],
+  "preset": [
+    {
+      "name": "Pond8",
+      "label": "阎无殇鱼塘",
+      "description": "手持鱼竿站在鱼塘内圈，右侧临水。空岸按住 W，转角自动调镜。默认在空岸点按左 Shift 加速，无力时按 Z 进食。仅适用于前台 16:9。设置 → 通用 → 钓鱼数据悬浮窗默认使用原生日报。可开启下方的「鱼塘本轮摘要」，折叠时查看今日、本轮、效率和品质。历史数据仍在统计页。",
+      "icon": "Fish",
+      "task": [
+        {
+          "name": "fishing_pond8",
+          "enabled": true
+        }
+      ]
+    }
+  ]
+}

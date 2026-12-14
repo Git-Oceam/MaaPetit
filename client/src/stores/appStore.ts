@@ -170,6 +170,7 @@ function normalizeFishingOverlaySettings(raw?: Partial<FishingOverlaySettings> |
 
   return {
     enabled: Boolean(raw.enabled),
+    pondSummary: raw.pondSummary === true,
     showMode,
     position,
     ...(customX !== undefined ? { customX } : {}),

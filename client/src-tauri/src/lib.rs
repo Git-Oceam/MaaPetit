@@ -433,6 +433,7 @@ pub fn run() {
             commands::fishing_overlay::sync_fishing_overlay,
             commands::fishing_overlay::begin_fishing_overlay_sync_session,
             commands::fishing_overlay::get_fishing_overlay_config,
+            commands::fishing_overlay::get_pond8_overlay_run,
             commands::fishing_overlay::fishing_overlay_set_size,
             commands::fishing_overlay::fishing_overlay_begin_drag,
             commands::fishing_overlay::fishing_overlay_finish_drag,

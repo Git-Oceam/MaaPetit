@@ -11,6 +11,7 @@ fn main() {
     println!("cargo:rerun-if-changed=icons/icon.ico");
     println!("cargo:rerun-if-changed=icons/icon.png");
     println!("cargo:rerun-if-changed=../package.json");
+    println!("cargo:rerun-if-changed=../dist");
 
     // maapetit-core also initializes the placeholder. Never truncate an existing frontend.
     let dist_dir = Path::new("../dist");

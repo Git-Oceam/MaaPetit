@@ -1,0 +1,7 @@
+﻿阎无殇鱼塘 V35  |  2026-12-15  |  Windows x64
+个人测试副本。原生折叠栏为默认样式，设置里可单独启用鱼塘本轮摘要。基于 MaaPetit 0.2.6-beta.6，保留原项目许可及第三方声明。
+
+上游源码 https://github.com/architect9331/MaaPetit/tree/065f35c6f3b6cb6c84cffa65d2f37b6a9ce92cec
+将定制源码.zip 覆盖到同版本源码，使用上游的版本锁和构建工具。修改集中于 client 的悬浮窗、自动流注册、agent/action/pond*.py、coastal_vision.py、任务 JSON 和对照报告。包中包含更改的文件，不含本机配置。
+在 client 运行 pnpm install --frozen-lockfile 和 pnpm run build。进入 client/src-tauri 后执行 cargo build --release --locked -p mxu --features tauri/custom-protocol --bin mxu，产物 mxu.exe 即为定制客户端。发布构建设置 CARGO_PROFILE_RELEASE_DEBUG=0、CARGO_PROFILE_RELEASE_OPT_LEVEL=2，Rust 使用 --remap-path-prefix，MSVC 使用 /experimental:deterministic 和 /pathmap。
+运行组件中用 python/Lib/site-packages/maapetit/agent 对应 src/maapetit/agent，其余资源延用官方 Beta.6。启动器、安装和还原逻辑均是外层安装包内的可读脚本。

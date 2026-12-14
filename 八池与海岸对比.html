@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' file:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>阎无殇鱼塘、海岸与官方鱼塘 · 钓鱼效率对比</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#152944;font:15px/1.55 "Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}main{max-width:1060px;margin:auto;padding:36px 26px 44px}
+header,nav,.row,.data,.filters,.legend{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{margin-bottom:24px}h1,h2,p{margin:0}h1{font-size:28px;letter-spacing:.4px}h2{font-size:17px}.logo{display:flex;gap:13px;align-items:center}svg{width:45px;height:45px}
+small,.sub,footer,p{color:#526984;font-size:13px}nav{margin-bottom:20px}button{border:1px solid #ced9e7;background:white;padding:8px 17px;border-radius:9px;color:inherit;font:inherit;cursor:pointer}button[aria-pressed=true]{color:white;background:#225ede;border-color:#225ede}button:focus-visible,input:focus-visible{outline:3px solid #f3942c;outline-offset:2px}
+input{accent-color:#225ede;vertical-align:-2px;width:16px;height:16px}label{cursor:pointer;font-size:14px}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}article,section{background:white;border:1px solid #d7e1ee;border-radius:16px;box-shadow:0 4px 10px #244d7510;padding:19px 23px}
+article{--ink:#087a67}article+article{--ink:#295dc9}.tag{display:inline-flex;align-items:center;gap:9px;color:var(--ink)}.tag:before{content:"";height:11px;width:11px;border-radius:50%;background:var(--ink)}.big{font:650 44px/1.25 "Segoe UI",sans-serif;color:var(--ink);padding:8px 0}.big small{margin-left:9px;font:14px "Microsoft YaHei UI",sans-serif}.track{background:#edf1f7;overflow:hidden;border-radius:15px;height:8px;margin-bottom:16px}.bar{height:100%;background:var(--ink);border-radius:15px}.data{display:grid;grid-template-columns:1fr 1fr 1fr;margin:8px 0}.data b{font-size:18px;display:block}.explain{border-top:1px solid #e2e8f1;margin-top:13px;padding-top:12px}aside{background:#e4eefc;border-radius:12px;padding:13px 18px;margin:17px 0;color:#1f487a}section{margin-top:18px}.table{max-height:355px;overflow:auto;margin:14px -8px 0}table{font-size:14px;width:100%;text-align:right;border-collapse:separate;border-spacing:0;white-space:nowrap}th,td{padding:10px 11px;border-bottom:1px solid #ecf0f5}th{background:#f0f5fb;color:#536b87;font-weight:500;position:sticky;top:0}td:first-child,th:first-child,td:nth-child(2),th:nth-child(2){text-align:left}tr:hover td{background:#f7fafc}td:nth-child(5){font-weight:650}.line{font-size:12px;display:inline-block;border-radius:5px;background:#e0f5ef;color:#066b5b;padding:2px 7px}.sea{color:#2152ad;background:#e5edff}footer{padding:18px 2px}footer p{margin:6px 0}#stamp{font-size:13px;color:#536987}
+@media(max-width:720px){.cards{grid-template-columns:1fr}main{padding:20px 12px}article,section{padding:16px}h1{font-size:23px}.big{font-size:36px}.filters{gap:5px}button{padding:7px 11px}.data b{font-size:16px}}
+</style>
+<main>
+<header><div class="logo"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#087a67" d="M14 2h20l12 12v20L34 46H14L2 34V14Z"/><path d="M9 25Q21 10 33 22l6-4v13l-6-4Q21 38 9 25Z" fill="#fff"/><circle cx="18" cy="23" r="2" fill="#087a67"/></svg><div><h1>阎无殇鱼塘 · 巡钓效率对比</h1><p>按有效钓鱼时长比较 · 北京时间 06:00 换日</p></div></div><div id="stamp">正在读取本地记录</div></header>
+<nav aria-label="对比路线"><div class="filters"><strong>阎无殇鱼塘</strong> 与 <button data-route="coastal" aria-pressed="true">海岸巡逻</button><button data-route="inland_lake" aria-pressed="false">官方鱼塘</button></div></nav>
+<nav><div class="filters"><button data-range="today" aria-pressed="true">当日</button><button data-range="week" aria-pressed="false">近 7 天</button><button data-range="all" aria-pressed="false">全部记录</button></div>
+<div class="filters"><label><input id="trial" type="checkbox" checked> 含实机试跑</label><label><input id="old" type="checkbox" checked> 含补录</label></div></nav>
+<div class="cards"><article id="pond"></article><article id="coast"></article></div>
+<aside id="note" aria-live="polite">首次使用请在实验版目录运行「更新钓鱼对比.cmd」。</aside>
+<section><div class="row"><h2>场次明细</h2><small id="count"></small></div>
+<div class="table"><table><thead><tr><th>开始时间</th><th>来源</th><th>时长</th><th>渔获 / 竿数</th><th>条 / 时</th><th>上鱼率</th><th>进食</th><th>估价覆盖</th><th>估值（碎钱）</th></tr></thead><tbody id="list"></tbody></table></div></section>
+<footer><p>效率按总渔获 ÷ 总时长计算。阎无殇鱼塘补录采用日志起止时间，可能包含暂停。关闭「含实机试跑」可单看客户端任务。</p>
+<p>估值沿用悬浮窗算法，各鱼种按图鉴价 × 数量 × 80% 取整后相加。未识别鱼名的记录仍计渔获，估值留空。不同鱼种、天气和时段会影响结果。</p>
+<p>本页读取最近一次生成的同账号对比。阎无殇鱼塘开启记账后会在空闲时和结束时更新。单独运行海岸、官方鱼塘或清空统计后，可双击同目录「更新钓鱼对比.cmd」重新读取。</p></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+let range='today',last='',route='coastal'
+const names={coastal:'海岸巡逻',inland_lake:'官方鱼塘'}
+const num=n=>n.toLocaleString('zh-CN')
+function duration(n){return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':')}
+const cph=r=>r.seconds?r.caught*3600/r.seconds:null
+const rate=r=>r.casts?(100*r.caught/r.casts).toFixed(1)+'%':'—'
+const price=r=>r.priced?num(r.value):'—'
+function sum(rows){
+ const a={runs:rows.length}
+ for(const k of ['casts','caught','meals','seconds','value','priced','purple','gold','radiant','misses'])a[k]=rows.reduce((v,s)=>v+s[k],0)
+ return a
+}
+function card(id,title,r,max){
+ const val=cph(r)
+ const items=[['渔获 / 竿数',num(r.caught)+' / '+num(r.casts)],['上鱼率',rate(r)],['钓鱼时长',duration(r.seconds)],['进食',r.meals+' 次'],['估价覆盖',r.priced+' / '+r.caught],['估值 · 碎钱',price(r)]]
+ $(id).innerHTML='<div class="row"><h2 class="tag">'+title+'</h2><small>'+r.runs+' 场</small></div><div class="big">'+(val==null?'—':val.toFixed(1))+'<small>条 / 时</small></div><div class="track"><div class="bar" style="width:'+((val||0)*100/max)+'%"></div></div><div class="data">'+items.map(x=>'<div><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('')+'</div><p class="explain">'+(r.runs?(r.priced?'金色 '+r.gold+'　紫色 '+r.purple+'　焕彩 '+r.radiant+'　·　已估价部分 '+Math.round(r.value*3600/Math.max(r.seconds,1))+' 碎钱/时':'尚无可估价的鱼名'):'此范围内暂无场次')+'</p>'
+}
+function draw(){
+ const data=window.pondData
+ if(!data)return
+ $('stamp').textContent='更新于 '+data.updated
+ const from=new Date(Date.parse(data.day)-6*86400000).toISOString().slice(0,10)
+ const rows=data.rows.filter(r=>(r.pond||(r.mode??'coastal')===route)&&($('trial').checked||!r.trial)&&($('old').checked||!r.old)&&(range==='all'||(range==='today'?r.day===data.day:r.day>=from&&r.day<=data.day)))
+ const a=sum(rows.filter(r=>r.pond)),b=sum(rows.filter(r=>!r.pond))
+ const x=cph(a),y=cph(b),max=Math.max(1,x||0,y||0)
+ card('pond','阎无殇鱼塘',a,max);card('coast',names[route],b,max)
+ let note=!b.runs?'本时段暂无'+names[route]+'的同账号记录，暂不计算效率差。':'需要两种路线都留下有效时长，才能比较效率。'
+ if(x!==null&&y!==null){
+  note=Math.abs(x-y)<.05?'两种路线折算上鱼速度相同。':(x>y?'阎无殇鱼塘':names[route])+'每小时多钓约 '+Math.abs(x-y).toFixed(1)+' 条。'
+  if(Math.min(a.seconds,b.seconds)<1800)note+='有一侧不足 30 分钟，短时结果波动较大。'
+  if(!a.priced||!b.priced)note+='目前缺少一侧的鱼价记录，暂不比较收益。'
+ }
+ $('note').textContent=note
+ $('count').textContent=rows.length+' 场 · 最新在前'
+ $('list').replaceChildren()
+ for(const r of rows){
+  const tr=document.createElement('tr')
+  for(const [i,v] of [r.start.replace('T',' '),(r.pond?'阎无殇鱼塘':names[route])+(r.trial?' · 试跑':'')+(r.old?' · 补录':''),duration(r.seconds),r.caught+' / '+r.casts,cph(r)?.toFixed(1)??'—',rate(r),r.meals,r.priced+' / '+r.caught,price(r)].entries()){
+   const td=document.createElement('td'),txt=document.createElement('span')
+   if(i===1)txt.className='line'+(r.pond?'':' sea')
+   txt.textContent=v;td.append(txt);tr.append(td)
+  }
+  $('list').append(tr)
+ }
+}
+for(const btn of document.querySelectorAll('[data-route]'))btn.onclick=()=>{route=btn.dataset.route;document.querySelectorAll('[data-route]').forEach(b=>b.setAttribute('aria-pressed',String(btn===b)));draw()}
+for(const btn of document.querySelectorAll('[data-range]'))btn.onclick=()=>{range=btn.dataset.range;document.querySelectorAll('[data-range]').forEach(b=>b.setAttribute('aria-pressed',String(btn===b)));draw()}
+$('trial').onchange=$('old').onchange=draw
+function load(){
+ const script=document.createElement('script')
+ script.src='config/pond8-view.js?v='+Date.now()
+ script.onload=()=>{script.remove();if(last!==window.pondData.updated){last=window.pondData.updated;draw()}}
+ script.onerror=()=>{script.remove();$('stamp').textContent='本地对比数据暂不可用'}
+ document.head.appendChild(script)
+}
+load();setInterval(()=>{if(!document.hidden)load()},5000)
+</script>
+</html>

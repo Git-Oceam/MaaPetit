@@ -328,6 +328,8 @@ export type FishingOverlayShowMode = 'fishing' | 'always';
 
 /** 钓鱼数据悬浮窗设置 */
 export interface FishingOverlaySettings {
+  /** 仅在阎无殇鱼塘使用本轮摘要，未设置时保留原生折叠栏。 */
+  pondSummary?: boolean;
   /** 是否启用屏幕钓鱼数据悬浮窗（默认关闭） */
   enabled: boolean;
   /** 显示时机：仅钓鱼挂机时显示 / 游戏运行时常驻 */
@@ -347,6 +349,7 @@ export interface FishingOverlaySettings {
 }
 
 export const defaultFishingOverlaySettings: FishingOverlaySettings = {
+  pondSummary: false,
   enabled: false,
   showMode: 'fishing',
   position: 'top-right',

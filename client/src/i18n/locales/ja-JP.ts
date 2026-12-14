@@ -719,6 +719,8 @@ export default {
     hdrBrightness: 'HDR 明るさ補正',
     hdrBrightnessHint: 'Windows の SDR ホワイトレベルを基準にトーンマッピング輝度を微調整します（50%–150%、既定 100%）',
     fishingOverlay: '釣り統計オーバーレイ',
+    pondSummary: '釣り堀のセッション概要',
+    pondSummaryHint: '阎无殇鱼塘の折りたたみ時のみ、今日と今回の釣果、効率、今回のレア度を表示します。オフで標準の日報を表示します。',
     fishingOverlayHint: 'ゲーム画面上に半透明のリアルタイム釣りレポートを表示します。キャプチャから除外されるため画像認識や自動クリックに影響しません。',
     fishingOverlayShowMode: '表示タイミング',
     fishingOverlayShowWhenFishing: '釣り実行中のみ表示',

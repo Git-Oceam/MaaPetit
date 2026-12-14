@@ -14,3 +14,9 @@ resource/model/ocr/keys.txt text eol=crlf
 *.onnx binary
 *.npz binary
 *.bin binary
+
+# Preserve the four original V35 files with CRLF exactly as distributed.
+/BUILD.txt -text !eol
+/interface.json -text !eol
+/resource/pipeline/pond8.json -text !eol
+/src/maapetit/agent/main.py -text !eol

@@ -4380,6 +4380,16 @@ def _execute_cancel_pull(
     # Drag reticle onto dry land (`red`) before release so unreachable casts cancel cleanly.
     # Pull both shoreward and back toward the player's feet so curved beaches & wading
     # positions reach dry land reliably within max cast radius.
+    # pond8: confirmed edge cancellation
+    pond_edge = cancel_direction == "pond_edge"
+    if pond_edge:
+        last=evidence.last_ret
+        if (not exit_state.abort_triggered and reason=="out_of_range"
+                and ocean_side=="right" and last is not None and last.state=="miss"
+                and 690<=last.cx<=1130 and 150<=last.cy<=600):
+            runtime.log("鱼塘越界，确认水上虚线后向人物一侧回拉取消。",detail=True)
+        else:
+            cancel_direction="down"
     if cancel_direction == "down":
         for cancel_dx, cancel_dy in [(0, 240)] * 5:
             if runtime.stopped:
@@ -4420,6 +4430,10 @@ def _execute_cancel_pull(
             ex_l = land_tx - r_hint.cx
             ey_l = land_ty - r_hint.cy
             drag_dx = int(max(-480, min(480, round(ex_l * servo.gain_x))))
+            if (pond_edge and r_hint.state=="miss" and 660<=r_hint.cx<=1130
+                    and 150<=r_hint.cy<=600 and land_dir<0):
+                # 大幅横移后镜头会跟着移动。连续确认水面虚线时，合并前两段向内拉动。
+                drag_dx=int(max(-1110,min(-480,round(ex_l*servo.gain_x*.72))))
             drag_dy = int(max(-260, min(260, round(ey_l * servo.gain_y))))
             if abs(drag_dx) < 35 and abs(drag_dy) < 35:
                 # The near waypoint was still wet. Continue downward in the same lane.
@@ -4434,6 +4448,9 @@ def _execute_cancel_pull(
         r_chk = detect_reticle(chk, None)
         evidence.last_ret = r_chk
         r_hint = r_chk
+        if pond_edge and r_chk is None:
+            # 准星被树木遮挡或发生了状态切换，不再横向拖动。
+            break
         accepted, clear_source = _accept_pull_hit(r_chk)
         if accepted and r_chk is not None:
             evidence.record_hit(chk, r_chk)
@@ -4502,6 +4519,8 @@ def _confirm_verified_hit(
     abort_check: Callable[[Frame, CastReticle | None], str | None] | None,
     move_fn: Callable[..., object],
     monotonic_fn: Callable[[], float],
+    refine_release: Callable[..., tuple[float, float] | None] | None = None,
+    retain_primary=None,
 ) -> _VerifiedHitOutcome:
     """Recheck a coastal solid-ring lock before release, nudging once if off-center."""
     cur_target = _phase_target(phase)
@@ -4541,6 +4560,26 @@ def _confirm_verified_hit(
     stable_lock = drift <= _COASTAL_CAST_RECHECK_DRIFT
     can_cast_without_detection = stable_lock and relocated is None and not wrong_quality
     if recheck_ret is not None and recheck_ret.state == "hit" and (nearby is not None or can_cast_without_detection):
+        # pond8: optional verified alignment
+        if refine_release is not None:
+            adjustment = refine_release(
+                recheck_ret, nearby, now=monotonic_fn(), deadline=aim_deadline,
+            )
+            if runtime.stopped:
+                return _ExitUserStopped(frame=frame)
+            if adjustment is not None and monotonic_fn() + 0.16 < aim_deadline:
+                sx, sy = adjustment
+                if nearby is not None and (sx or sy):
+                    next_target = _TrackedFish.from_live(nearby, monotonic_fn())
+                    servo.send_single(runtime.controller, recheck_ret,
+                                      round(sx * servo.gain_x), round(sy * servo.gain_y),
+                                      move_fn=move_fn)
+                    return _RecheckContinue(_ApproachTarget(target=next_target), recheck_ret,
+                                            now_t, _CAST_AIM_STEP_SETTLE_S, True)
+                servo.clear_history()
+                return _RecheckContinue(phase, recheck_ret, now_t, 0.025)
+            # 自定义策略已完成本帧中心复核，避免原版重复移动。
+            center_nudges_done = 1
         confirmed_target = cur_target
         if nearby is not None:
             edge_x, edge_y = nearby.cx - recheck_ret.cx, nearby.cy - recheck_ret.cy
@@ -4580,6 +4619,12 @@ def _confirm_verified_hit(
     next_phase = phase
     next_now = now_t
     if relocated is not None:
+        # pond8: retain primary
+        if refine_release is not None and retain_primary is not None and not require_gold:
+            original=retain_primary(cur_target,relocated,compatible,recheck_ret)
+            if original is not None:
+                runtime.log(f"白圈失锁，鱼群与原单鱼同步移位，保留右侧单鱼 ({original.cx:.0f},{original.cy:.0f})。",detail=True)
+                relocated=original
         reanchored = _TrackedFish.from_live(relocated, monotonic_fn())
         next_phase = _ApproachTarget(target=reanchored)
         next_now = reanchored.last_seen_at
@@ -4752,6 +4797,7 @@ def aim_and_cast_reticle(
     predictive_lead: bool = True,
     direct_first_move: bool = False,
     unhide_upward_on_miss: bool = False,
+    refine_release: Callable[..., tuple[float, float] | None] | None = None,
 ) -> AimResult:
     """Hold Left Mouse Button and closed-loop steer the cast reticle onto a fish until solid HIT.
 
@@ -5007,6 +5053,8 @@ def aim_and_cast_reticle(
                     f"首段校准：落点 ({ret.cx},{ret.cy})，更新后倍率 ({servo.gain_x:.2f},{servo.gain_y:.2f})。",
                     detail=True,
                 )
+            # pond8: match live fish after camera pan
+            just_panned = settling
             settling = False
 
             # Gate incidental gold-target hits before the final release check. Ordinary casts
@@ -5037,6 +5085,8 @@ def aim_and_cast_reticle(
                     servo=servo,
                     evidence=evidence,
                     detect_reticle=_detect_reticle,
+                    retain_primary=getattr(fish_detector,"original_after_miss",None) if cancel_direction=="pond_edge" else None,
+                    refine_release=refine_release,
                     scan_fish=_scan_fish,
                     abort_check=abort_check,
                     move_fn=relative_camera,
@@ -5086,6 +5136,10 @@ def aim_and_cast_reticle(
             if not rechecked:
                 ret_exclude = (float(ret.cx), float(ret.cy)) if ret.state in ("hit", "miss") else None
                 all_fishes = _scan_fish(frame, ret_exclude, _phase_first_live_snap(phase))
+                rematch = None
+                if (refine_release is not None and just_panned and trace_approach
+                        and isinstance(phase, _ApproachTarget) and hasattr(fish_detector, "after_pan")):
+                    rematch = fish_detector.after_pan(phase.target, all_fishes, ret)
                 phase = _refresh_phase_from_scan(
                     phase,
                     ret,
@@ -5096,6 +5150,27 @@ def aim_and_cast_reticle(
                     runtime=runtime,
                 )
 
+                if rematch is not None:
+                    phase = _ApproachTarget(target=_TrackedFish.from_live(rematch, now_t))
+                    runtime.log(f"首移后按水岸重新匹配鱼影 ({rematch.cx:.0f}, {rematch.cy:.0f})。", detail=True)
+
+                # pond8: late pan
+                if (cancel_direction=="pond_edge" and refine_release is not None
+                        and isinstance(phase, (_ApproachTarget, _MicroProbing))
+                        and not just_panned and hasattr(fish_detector,"retry_pan")
+                        and getattr(fish_detector,"pending_pan",None) is not None):
+                    again=fish_detector.retry_pan(phase.target,select_fish_shadows(all_fishes,quality_policy),ret)
+                    if again is not None:
+                        runtime.log(f"转镜后按岸线和邻鱼找回鱼影 ({again.cx:.0f}, {again.cy:.0f})。",detail=True)
+                        phase=_ApproachTarget(target=_TrackedFish.from_live(again,now_t))
+                # pond8: stale aim
+                if (cancel_direction=="pond_edge" and refine_release is not None and not rechecked
+                        and isinstance(phase, _ApproachTarget)
+                        and not just_panned and hasattr(fish_detector,"reacquire")):
+                    fresh=fish_detector.reacquire(phase.target,select_fish_shadows(all_fishes,quality_policy),ret,now_t)
+                    if fresh is not None:
+                        runtime.log(f"旧坐标连续失配，复用两帧鱼影改瞄 ({fresh.cx:.0f}, {fresh.cy:.0f})。",detail=True)
+                        phase=_ApproachTarget(target=_TrackedFish.from_live(fresh,now_t))
             clamp_outcome = _update_clamp_state(phase, ret, servo, runtime=runtime)
             if isinstance(clamp_outcome, _ExitNeedCancelPull):
                 loop_exit = clamp_outcome
@@ -5121,6 +5196,20 @@ def aim_and_cast_reticle(
                 continue
 
             near_correction = False
+            # pond8: fast follow on fresh detection
+            if (refine_release is not None and trace_approach and not step_outcome.direct
+                    and isinstance(phase, _ApproachTarget) and not phase.clamped_streak
+                    and not rechecked and hasattr(fish_detector, "approach")):
+                move_delta = fish_detector.approach(ret, phase.target, servo, move_delta, now_t)
+            # pond8: bottom divider
+            if (refine_release is not None and trace_approach and not rechecked
+                    and isinstance(phase, _ApproachTarget) and hasattr(fish_detector, "shore_step")):
+                move_delta = fish_detector.shore_step(ret, phase.target, servo, move_delta)
+                # pond8: repeated red
+                if move_delta is None and cancel_direction=="pond_edge" and ret.state=="red":
+                    runtime.log("反复红叉，当前仍不能抛竿，在红叉上取消。",detail=True)
+                    loop_exit=_ExitNeedCancelPull(reason="red_blocked",abort_triggered=True,target=phase.target)
+                    break
             if trace_approach and isinstance(phase, (_ApproachTarget, _MicroProbing)):
                 target = phase.target
                 near_correction = not step_outcome.direct and math.hypot(

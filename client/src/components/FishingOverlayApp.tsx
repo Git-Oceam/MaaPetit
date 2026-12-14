@@ -4,6 +4,10 @@ import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ChevronDown, ChevronUp, Fish, GripHorizontal, Lock, Sparkles, Unlock } from 'lucide-react';
 
+import { FishingCompactHeader } from '@/components/FishingCompactHeader';
+import { compactSummary, showPondSummary } from '@/utils/fishingCompact';
+import type { OverlayRun } from '@/utils/fishingCompact';
+import { petitServerDayKey } from '@/stores/accountStateStore';
 import type { FishingStatsResponse } from '@/components/FishingReportPanel';
 import { useOverlayWindowSync } from '@/hooks/useOverlayWindowSync';
 import { resolvePreferredAccountKey } from '@/utils/fishingAccounts';
@@ -29,6 +33,8 @@ interface OverlayBackendConfig {
   headerHeight?: number;
   fishingActive: boolean;
   preview?: boolean;
+  pondActive?: boolean;
+  pondSummary?: boolean;
   language?: string | null;
   configSeq?: number;
 }
@@ -106,27 +112,36 @@ export function FishingOverlayApp() {
   const lastConfigSeqRef = useRef(-1);
   const statsReqSeqRef = useRef(0);
 
+  const useSummary = showPondSummary(config);
+  const [compact, setCompact] = useState(() => compactSummary(null, '', false, false, null));
   const loadStats = useCallback(async () => {
     if (!isTauri() || !visibleRef.current) return;
     const reqSeq = ++statsReqSeqRef.current;
     try {
-      let res = await invoke<FishingStatsResponse>('get_fishing_stats', { accountKey: null });
+      const live = config.fishingActive;
+      const pond = Boolean(config.pondActive);
+      const run = live && pond
+        ? await invoke<OverlayRun | null>('get_pond8_overlay_run').catch(() => null)
+        : null;
+      const accountKey = run?.account && (run.account !== 'default' || run.catches > 0)
+        ? run.account : null;
+      let res = await invoke<FishingStatsResponse>('get_fishing_stats', { accountKey });
       if (reqSeq !== statsReqSeqRef.current || !visibleRef.current) return;
-      const preferredKey = resolvePreferredAccountKey(
-        res.accounts ?? [],
-        null,
-        res.selected_key,
+      const preferredKey = accountKey ?? resolvePreferredAccountKey(
+        res.accounts ?? [], null, res.selected_key,
       );
       if (preferredKey !== res.selected_key) {
         res = await invoke<FishingStatsResponse>('get_fishing_stats', { accountKey: preferredKey });
         if (reqSeq !== statsReqSeqRef.current || !visibleRef.current) return;
       }
+      const now = Date.now();
       setStats(res);
-      setNowTick(Date.now());
+      setNowTick(now);
+      setCompact(prev => compactSummary(res, petitServerDayKey(now), live, pond, run, prev));
     } catch {
       // 悬浮窗读取失败时静默保持上一帧数据
     }
-  }, []);
+  }, [config.fishingActive, config.pondActive]);
 
   // 先注册配置事件监听，再拉取初始配置快照；通过单调 configSeq 防止旧快照覆盖新事件
   useEffect(() => {
@@ -177,6 +192,7 @@ export function FishingOverlayApp() {
 
     return () => {
       disposed = true;
+      statsReqSeqRef.current++;
       unlisteners.forEach((fn) => fn());
     };
   }, [loadStats]);
@@ -207,7 +223,7 @@ export function FishingOverlayApp() {
     sizeCommand: 'fishing_overlay_set_size',
     layoutEvent: 'fishing-overlay-layout',
     fallbackHeaderHeight: 36,
-    layoutKey: `${config.collapsed ? 'c' : 'e'}:${vm.speciesCount}:${vm.hourlySlots.length}`,
+    layoutKey: `${useSummary ? 'p' : config.collapsed ? 'c' : 'e'}:${vm.speciesCount}:${vm.hourlySlots.length}`,
   });
 
   const toggleCollapsed = useCallback(() => {
@@ -310,7 +326,8 @@ export function FishingOverlayApp() {
       ref={rootRef}
       style={{
         backgroundColor: `rgba(14, 24, 34, ${bgAlpha.toFixed(2)})`,
-        width: config.collapsed ? '420px' : '548px',
+        width: useSummary ? 'max-content' : config.collapsed ? '420px' : '548px',
+        minWidth: useSummary ? '450px' : undefined,
         ...fitTransformStyle,
       }}
       className="select-none rounded-xl border border-sky-200/20 text-slate-100 shadow-2xl backdrop-blur-md"
@@ -320,40 +337,52 @@ export function FishingOverlayApp() {
         ref={headerRef}
         onPointerDown={handleHeaderPointerDown}
         title="单击抬头展开/收起，按住拖动位置"
-        className="flex items-center justify-between gap-2 px-3 py-2 cursor-grab active:cursor-grabbing border-b border-white/10"
+        className={'flex items-center justify-between gap-2 px-3 py-2 cursor-grab active:cursor-grabbing' +
+          (useSummary ? '' : ' border-b border-white/10')}
       >
         <div className="flex items-center gap-2 min-w-0">
           <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-emerald-400/15 text-emerald-300">
             <Fish className="h-3.5 w-3.5" />
           </div>
-          <span className="text-[12px] font-bold tracking-wide text-white shrink-0">钓鱼日报</span>
-          {config.collapsed ? (
-            <div className="flex items-center gap-1.5 text-[11px] tabular-nums text-slate-200 truncate">
-              <span className="font-bold text-white">{vm.totalCatches}条</span>
-              {vm.primaryModeCph > 0 && (
-                <span className="text-emerald-300">{formatOneDecimal(vm.primaryModeCph)}/时</span>
-              )}
-              {(vm.rarityCounts.gold > 0 || vm.rarityCounts.purple > 0) && (
-                <span className="text-slate-300">
-                  {vm.rarityCounts.gold > 0 && (
-                    <span className="text-amber-300 font-semibold mr-1">金{vm.rarityCounts.gold}</span>
-                  )}
-                  {vm.rarityCounts.purple > 0 && (
-                    <span className="text-purple-300 font-semibold">紫{vm.rarityCounts.purple}</span>
-                  )}
-                </span>
-              )}
-              {vm.hasAnyPricedFish && (
-                <span className="text-amber-300/95">≈{formatNumber(vm.estimatedRevenue)}</span>
-              )}
-            </div>
+          {useSummary ? (
+            <FishingCompactHeader summary={compact} />
           ) : (
-            <span className="text-[11px] text-slate-300/80 truncate">{vm.dateBadge}</span>
+            <>
+              <span className="text-[12px] font-bold tracking-wide text-white shrink-0">钓鱼日报</span>
+              {config.collapsed ? (
+                <div className="flex items-center gap-1.5 text-[11px] tabular-nums text-slate-200 truncate">
+                  <span className="font-bold text-white">{vm.totalCatches}条</span>
+                  {vm.primaryModeCph > 0 && (
+                    <span className="text-emerald-300">{formatOneDecimal(vm.primaryModeCph)}/时</span>
+                  )}
+                  {(vm.rarityCounts.gold > 0 || vm.rarityCounts.purple > 0) && (
+                    <span className="text-slate-300">
+                      {vm.rarityCounts.gold > 0 && (
+                        <span className="text-amber-300 font-semibold mr-1">金{vm.rarityCounts.gold}</span>
+                      )}
+                      {vm.rarityCounts.purple > 0 && (
+                        <span className="text-purple-300 font-semibold">紫{vm.rarityCounts.purple}</span>
+                      )}
+                    </span>
+                  )}
+                  {vm.hasAnyPricedFish && (
+                    <span className="text-amber-300/95">≈{formatNumber(vm.estimatedRevenue)}</span>
+                  )}
+                </div>
+              ) : (
+                <span className="text-[11px] text-slate-300/80 truncate">{vm.dateBadge}</span>
+              )}
+            </>
           )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="inline-flex items-center gap-1 rounded-full bg-white/8 px-2 py-0.5 text-[10px] font-medium text-slate-200">
+          <span
+            title={isLive ? '挂机中' : config.preview ? '预览中' : '已连接'}
+            className={useSummary
+              ? 'inline-flex items-center p-1'
+              : 'inline-flex items-center gap-1 rounded-full bg-white/8 px-2 py-0.5 text-[10px] font-medium text-slate-200'}
+          >
             <span
               className={`h-1.5 w-1.5 rounded-full ${
                 isLive
@@ -363,7 +392,7 @@ export function FishingOverlayApp() {
                     : 'bg-slate-400'
               }`}
             />
-            {isLive ? '挂机中' : config.preview ? '预览中' : '已连接'}
+            {!useSummary && (isLive ? '挂机中' : config.preview ? '预览中' : '已连接')}
           </span>
 
           <button

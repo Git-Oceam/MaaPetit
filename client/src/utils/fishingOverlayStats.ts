@@ -112,7 +112,7 @@ export interface FishingOverlayViewModel {
   totalCatches: number;
   totalCasts: number;
   avgCastsPerSession: number;
-  primaryMode: FishingMode;
+  primaryMode: OverlayMode;
   primaryModeLabel: string;
   primaryModeCatches: number;
   primaryModeDurationLabel: string;
@@ -140,7 +140,10 @@ export interface FishingOverlayViewModel {
 
 const WEEKDAY_ZH = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const;
 
-const MODE_SHORT_LABELS: Record<FishingMode, string> = {
+type OverlayMode = FishingMode | '阎无殇鱼塘' | '八池内圈';
+const MODE_SHORT_LABELS: Record<OverlayMode, string> = {
+  '阎无殇鱼塘': '阎无殇鱼塘',
+  '八池内圈': '阎无殇鱼塘',
   coastal: '海岸',
   bazaar_bridge: '街市',
   inland_lake: '鱼塘',
@@ -334,17 +337,17 @@ function resolveLastCatch(dayDoc?: FishingDayDoc): OverlayLastCatchInfo | null {
 }
 
 function pickPrimaryMode(dayDoc?: FishingDayDoc): {
-  mode: FishingMode;
+  mode: OverlayMode;
   catches: number;
   durationSecs: number;
 } {
-  const validModes: FishingMode[] = ['coastal', 'bazaar_bridge', 'inland_lake', 'spot', 'assist'];
+  const validModes: OverlayMode[] = ['coastal', 'bazaar_bridge', 'inland_lake', 'spot', 'assist', '阎无殇鱼塘', '八池内圈'];
   const sessions = dayDoc?.sessions ?? [];
   const runningSession = [...sessions].reverse().find((s) => s.status === 'running');
   const byMode = dayDoc?.summary?.by_mode ?? {};
 
-  if (runningSession && validModes.includes(runningSession.mode as FishingMode)) {
-    const mode = runningSession.mode as FishingMode;
+  if (runningSession && validModes.includes(runningSession.mode as OverlayMode)) {
+    const mode = runningSession.mode as OverlayMode;
     const bucket = byMode[mode];
     if (bucket) {
       return { mode, catches: bucket.catches ?? 0, durationSecs: bucket.duration_secs ?? 0 };
@@ -356,7 +359,7 @@ function pickPrimaryMode(dayDoc?: FishingDayDoc): {
     };
   }
 
-  let bestMode: FishingMode = 'coastal';
+  let bestMode: OverlayMode = 'coastal';
   let bestCatches = -1;
   let bestDuration = 0;
   for (const mode of validModes) {

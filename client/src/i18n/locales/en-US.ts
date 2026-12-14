@@ -724,6 +724,8 @@ export default {
     hdrBrightness: 'HDR Brightness Compensation',
     hdrBrightnessHint: 'Fine-tune tone-mapped brightness relative to Windows SDR white level (50%–150%, default 100%)',
     fishingOverlay: 'Fishing Stats Overlay',
+    pondSummary: 'Pond session summary',
+    pondSummaryHint: 'For 阎无殇鱼塘 only, show daily and session catches, rates and session rarities when collapsed. Turn off to use the standard report.',
     fishingOverlayHint: 'Display a translucent live fishing report HUD above the game window. Excluded from capture so CV recognition and auto clicks remain unaffected.',
     fishingOverlayShowMode: 'Visibility',
     fishingOverlayShowWhenFishing: 'Only while fishing',

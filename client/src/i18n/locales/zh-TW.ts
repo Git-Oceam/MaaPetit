@@ -718,6 +718,8 @@ export default {
     hdrBrightness: 'HDR 亮度補償',
     hdrBrightnessHint: '依系統 SDR 參考白微調色調映射亮度（50%–150%，預設 100%）',
     fishingOverlay: '釣魚資料懸浮窗',
+    pondSummary: '魚塘本輪摘要',
+    pondSummaryHint: '僅在閻無殤魚塘收合時顯示今日和本輪漁獲、效率及本輪品質。關閉後顯示原生釣魚日報。',
     fishingOverlayHint: '在遊戲畫面上疊加半透明即時釣魚日報，自動排除在截圖辨識之外，不影響視覺偵測與自動點擊',
     fishingOverlayShowMode: '顯示時機',
     fishingOverlayShowWhenFishing: '僅釣魚掛機時顯示',

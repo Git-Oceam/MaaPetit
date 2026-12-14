@@ -719,6 +719,8 @@ export default {
     hdrBrightness: 'HDR 밝기 보정',
     hdrBrightnessHint: 'Windows SDR 화이트 레벨을 기준으로 톤 매핑 밝기를 미세 조정합니다 (50%–150%, 기본값 100%)',
     fishingOverlay: '낚시 통계 오버레이',
+    pondSummary: '낚시터 세션 요약',
+    pondSummaryHint: '阎无殇鱼塘에서만 접힌 상태로 오늘과 이번 세션의 어획량, 효율 및 등급을 표시합니다. 끄면 기본 일보가 표시됩니다.',
     fishingOverlayHint: '게임 화면 위에 반투명 실시간 낚시 리포트를 표시합니다. 화면 캡처에서 제외되어 인식 및 자동 클릭에 영향을 주지 않습니다.',
     fishingOverlayShowMode: '표시 시점',
     fishingOverlayShowWhenFishing: '낚시 실행 중만 표시',

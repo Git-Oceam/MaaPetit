@@ -241,6 +241,28 @@ describe('multi-client config sync stability (WebUI + Desktop)', () => {
     }
   });
 
+  it('keeps the native overlay as default and persists the Pond8 preference across restarts', async () => {
+    const config = makeConfig();
+    const original = { ...initialState.fishingOverlay, enabled: true, collapsed: true, opacity: 69 };
+    delete original.pondSummary;
+    config.settings.fishingOverlay = original;
+    useAppStore.getState().importConfig(config);
+    expect(useAppStore.getState().fishingOverlay).toEqual({ ...original, pondSummary: false });
+    useAppStore.getState().setConfigPersistenceReady(true);
+    useAppStore.getState().setFishingOverlay({ pondSummary: true });
+    useAppStore.getState().setFishingOverlay({ enabled: false });
+    expect(useAppStore.getState().fishingOverlay.pondSummary).toBe(true);
+    expect(useAppStore.getState().fishingOverlayPreview).toBe(false);
+    useAppStore.getState().setFishingOverlay({ enabled: true });
+    await flushSaveConfigAsync();
+    const saved = h.saved[h.saved.length - 1].config as unknown as MxuConfig;
+    expect(saved.settings.fishingOverlay).toEqual({ ...original, pondSummary: true });
+    useAppStore.getState().importConfig(saved);
+    expect(useAppStore.getState().fishingOverlay).toEqual({ ...original, pondSummary: true });
+    useAppStore.getState().setFishingOverlay({ pondSummary: false });
+    expect(useAppStore.getState().fishingOverlay).toEqual({ ...original, pondSummary: false });
+  });
+
   it('removes retired spot fishing without changing other tasks or switching fishing modes', () => {
     const config = makeConfig();
     config.instances[1].tasks.unshift({

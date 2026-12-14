@@ -539,6 +539,20 @@ export function GeneralSection() {
 
               {fishingOverlay.enabled && (
             <div className="px-4 py-4 border-t border-border bg-bg-canvas space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="text-xs font-semibold text-text-primary">
+                    {t('settings.pondSummary')}
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-text-secondary">
+                    {t('settings.pondSummaryHint')}
+                  </p>
+                </div>
+                <SwitchButton
+                  value={fishingOverlay.pondSummary === true}
+                  onChange={(pondSummary) => setFishingOverlay({ pondSummary })}
+                />
+              </div>
               {/* 1. 显示时机 */}
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">

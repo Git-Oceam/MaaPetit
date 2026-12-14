@@ -718,6 +718,8 @@ export default {
     hdrBrightness: 'HDR 亮度补偿',
     hdrBrightnessHint: '基于系统 SDR 参考白微调色调映射亮度（50%–150%，默认 100%）',
     fishingOverlay: '钓鱼数据悬浮窗',
+    pondSummary: '鱼塘本轮摘要',
+    pondSummaryHint: '仅在阎无殇鱼塘折叠时显示今日和本轮渔获、效率及本轮品质。关闭后显示原生钓鱼日报。',
     fishingOverlayHint: '在游戏画面上叠加半透明实时钓鱼日报，自动排除在截图识别之外，不影响视觉检测与自动点击',
     fishingOverlayShowMode: '显示时机',
     fishingOverlayShowWhenFishing: '仅钓鱼挂机时显示',

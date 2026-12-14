@@ -70,6 +70,10 @@ pub struct FishingOverlayOptions {
     #[serde(default)]
     pub fishing_active: bool,
     #[serde(default)]
+    pub pond_active: bool,
+    #[serde(default)]
+    pub pond_summary: bool,
+    #[serde(default)]
     pub preview: bool,
     #[serde(default)]
     pub preview_reset_nonce: Option<u64>,
@@ -108,6 +112,8 @@ impl Default for FishingOverlayOptions {
             opacity: default_opacity(),
             header_height: default_header_height(),
             fishing_active: false,
+            pond_active: false,
+            pond_summary: false,
             preview: false,
             preview_reset_nonce: None,
             language: None,
@@ -1177,6 +1183,15 @@ fn ensure_coordinator_running(app: &AppHandle) {
                     last_ignore = None;
                 }
 
+                // 沿用新版显隐逻辑。游戏实际遮住已显示的浮窗时才修复层级。
+                #[cfg(target_os = "windows")]
+                if can_poll_cursor && tick % 8 == 0 {
+                    if let Some(window) = live_window.as_ref() {
+                        if let Some(game) = win32_overlay::probe_game_window() {
+                            stacking::repair(window, Some(&game));
+                        }
+                    }
+                }
                 if can_poll_cursor {
                     if let Some(window) = live_window.as_ref() {
                         let mouse_guard_armed = maapetit_core::mouse_guard::is_armed();
@@ -1497,9 +1512,158 @@ pub fn fishing_overlay_focus_game() -> bool {
     win32_overlay::focus_game_window()
 }
 
+// 开始钓鱼时，即使 WS_EX_TOPMOST 仍然存在，游戏也可能已经排在浮窗前面。
+// 只在目标窗口确实盖过本浮窗时修正顺序。保留原生拖动、穿透、最小化和截图排除行为。
+#[cfg(target_os = "windows")]
+mod stacking {
+    use super::*;
+    use std::ffi::c_void;
+
+    type Hwnd = *mut c_void;
+    const HWND_TOPMOST: Hwnd = -1isize as Hwnd;
+    const GW_HWNDPREV: u32 = 3;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_NOOWNERZORDER: u32 = 0x0200;
+    const SWP_ASYNCWINDOWPOS: u32 = 0x4000;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetWindow(window: Hwnd, cmd: u32) -> Hwnd;
+        fn IsIconic(window: Hwnd) -> i32;
+        fn IsWindowVisible(window: Hwnd) -> i32;
+        fn SetWindowPos(
+            window: Hwnd, after: Hwnd, x: i32, y: i32, cx: i32, cy: i32, flags: u32,
+        ) -> i32;
+    }
+
+    fn visible(hwnd: Hwnd) -> bool {
+        !hwnd.is_null() && unsafe { IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0 }
+    }
+
+    fn covered(
+        overlay: Hwnd, game: Hwnd, main: Hwnd,
+        mut previous: impl FnMut(Hwnd) -> Hwnd,
+        shown: impl Fn(Hwnd) -> bool,
+    ) -> bool {
+        if !shown(overlay) || (!game.is_null() && !shown(game)) {
+            return false;
+        }
+        // 只向上查询，遇到正在销毁或重新排序的窗口也有明确上限。
+        let mut current = overlay;
+        for _ in 0..512 {
+            let above = previous(current);
+            if above.is_null() || above == current || above == overlay {
+                return false;
+            }
+            if (above == game || above == main) && shown(above) {
+                return true;
+            }
+            current = above;
+        }
+        false
+    }
+
+    pub(super) fn repair(window: &tauri::WebviewWindow, game: Option<&win32_overlay::GameWindowAnchor>) {
+        let Ok(raw) = window.hwnd() else { return };
+        let overlay = raw.0;
+        let main = window.get_webview_window("main")
+            .and_then(|w| w.hwnd().ok()).map_or(std::ptr::null_mut(), |h| h.0);
+        let game = game.map_or(std::ptr::null_mut(), |g| g.hwnd as Hwnd);
+        if !covered(overlay, game, main, |h| unsafe { GetWindow(h, GW_HWNDPREV) }, visible) {
+            return;
+        }
+        // 不调用 show/focus，也不重复写 Tauri 缓存中已经为 true 的 always_on_top。
+        let flags = SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOMOVE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
+        if unsafe { SetWindowPos(overlay, HWND_TOPMOST, 0, 0, 0, 0, flags) } == 0 {
+            log::warn!("fishing_overlay: 恢复置顶失败 {}", std::io::Error::last_os_error());
+        } else {
+            log::debug!("fishing_overlay: 已请求恢复钓鱼悬浮窗置顶");
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        fn behind(order: &[usize], hidden: usize) -> bool {
+            let mut prev = order.iter().copied();
+            covered(1 as Hwnd, 2 as Hwnd, 3 as Hwnd,
+                |_| prev.next().unwrap_or(0) as Hwnd, |h| h as usize != hidden)
+        }
+        #[test]
+        fn raises_only_behind_game_or_client() {
+            assert!(behind(&[4, 2, 5], 0));
+            assert!(behind(&[3, 4], 0));
+            assert!(!behind(&[4, 5], 0));
+            assert!(!behind(&[], 0));
+        }
+        #[test]
+        fn leaves_minimized_hidden_and_stale_windows_alone() {
+            assert!(!behind(&[2, 3], 1));
+            assert!(!behind(&[3, 2], 2));
+            assert!(!behind(&[3], 3));
+            assert!(!behind(&[4, 1, 2], 0));
+        }
+    }
+}
+
+/// Agent 只发布本轮计数。短租期防止崩溃后沿用旧场次，未运行鱼塘时不读缓存。
+#[tauri::command]
+pub fn get_pond8_overlay_run() -> Option<serde_json::Value> {
+    let options = get_fishing_overlay_config();
+    if !options.fishing_active || !options.pond_active {
+        return None;
+    }
+    let root = maapetit_core::commands::utils::get_app_data_dir().ok()?;
+    read_pond8_run(&root.join("cache/pond8/live.json"))
+}
+
+fn read_pond8_run(path: &std::path::Path) -> Option<serde_json::Value> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).ok()?;
+    let modified = file.metadata().ok()?.modified().ok()?;
+    if modified.elapsed().ok()? > Duration::from_secs(15) {
+        return None;
+    }
+    let data: serde_json::Value = serde_json::from_reader(file.take(2048)).ok()?;
+    data.get("id")?.as_str()?;
+    data.get("catches")?.as_u64()?;
+    Some(data)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pond_summary_round_trips_and_defaults_off() {
+        let mut doc = serde_json::json!({"enabled": true, "visible": true});
+        let native: FishingOverlayOptions = serde_json::from_value(doc.clone()).unwrap();
+        assert!(!native.pond_summary);
+        doc["pondSummary"] = serde_json::json!(true);
+        let summary: FishingOverlayOptions = serde_json::from_value(doc).unwrap();
+        assert!(summary.pond_summary);
+        assert_eq!(serde_json::to_value(&summary).unwrap()["pondSummary"], true);
+    }
+
+    #[test]
+    fn pond8_rejects_partial_and_expired_snapshots() {
+        use std::time::SystemTime;
+        let path = std::env::temp_dir().join(format!("pond8-test-{}.json", std::process::id()));
+        std::fs::write(&path, b"{").unwrap();
+        assert!(read_pond8_run(&path).is_none());
+        std::fs::write(&path, br#"{"id":"a","catches":7,"blue":3}"#).unwrap();
+        assert_eq!(read_pond8_run(&path).unwrap()["blue"], 3);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(30))
+            .unwrap();
+        assert!(read_pond8_run(&path).is_none());
+        std::fs::remove_file(&path).unwrap();
+    }
 
     fn test_rect() -> ScreenRect {
         ScreenRect {

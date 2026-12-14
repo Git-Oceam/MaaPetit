@@ -442,3 +442,13 @@ describe('fishing overlay sync queue and config ordering', () => {
     }
   });
 });
+
+it('only selects the live pond snapshot for the current pond task', () => {
+  const params = {
+    instances: [makeInstance('one', true, [makeTask('a', 'fishing_coastal'), makeTask('b', 'fishing_pond8')])],
+    projectInterface: PROJECT_INTERFACE,
+    pondOnly: true,
+  };
+  expect(isFishingOverlayActive({ ...params, instanceTaskRunStatus: { one: { a: 'running', b: 'pending' } } })).toBe(false);
+  expect(isFishingOverlayActive({ ...params, instanceTaskRunStatus: { one: { b: 'running' } } })).toBe(true);
+});

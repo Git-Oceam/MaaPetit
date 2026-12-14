@@ -1,0 +1,11 @@
+{
+  "MaaPetit_Pond8": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "maapetit.pond8",
+    "custom_action_param": {
+      "mode": "observe"
+    },
+    "timeout": 86400000
+  }
+}

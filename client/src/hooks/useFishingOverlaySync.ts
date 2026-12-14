@@ -15,6 +15,7 @@ const FISHING_TASK_ENTRIES = new Set([
   'MaaPetit_InlandLakeFishing',
   'MaaPetit_CoastalFishing',
   'MaaPetit_BazaarBridgeFishing',
+  'MaaPetit_Pond8',
 ]);
 
 function isFishingTask(
@@ -39,13 +40,19 @@ export function isFishingOverlayActive(params: {
   instances: ReadonlyArray<Pick<Instance, 'id' | 'isRunning' | 'selectedTasks'>>;
   instanceTaskRunStatus?: Readonly<Record<string, Readonly<Record<string, TaskRunStatus>> | undefined>>;
   projectInterface: Pick<ProjectInterface, 'task'> | null | undefined;
+  pondOnly?: boolean;
 }): boolean {
-  const { instances, instanceTaskRunStatus, projectInterface } = params;
+  const { instances, instanceTaskRunStatus, projectInterface, pondOnly } = params;
 
   const taskEntriesByName = new Map<string, string>();
   for (const def of projectInterface?.task ?? []) {
     taskEntriesByName.set(def.name, def.entry);
   }
+
+  const matches = (task: Pick<SelectedTask, 'taskName' | 'customName'>) =>
+    pondOnly
+      ? task.taskName === 'fishing_pond8' || taskEntriesByName.get(task.taskName) === 'MaaPetit_Pond8'
+      : isFishingTask(task, taskEntriesByName);
 
   for (const inst of instances) {
     if (!inst.isRunning) continue;
@@ -54,14 +61,14 @@ export function isFishingOverlayActive(params: {
     if (statuses && Object.keys(statuses).length > 0) {
       const runningTasks = inst.selectedTasks.filter((task) => statuses[task.id] === 'running');
       if (runningTasks.length > 0) {
-        if (runningTasks.some((task) => isFishingTask(task, taskEntriesByName))) {
+        if (runningTasks.some(matches)) {
           return true;
         }
         continue;
       }
 
       const nextPendingTask = inst.selectedTasks.find((task) => statuses[task.id] === 'pending');
-      if (nextPendingTask && isFishingTask(nextPendingTask, taskEntriesByName)) {
+      if (nextPendingTask && matches(nextPendingTask)) {
         return true;
       }
       continue;
@@ -69,7 +76,7 @@ export function isFishingOverlayActive(params: {
 
     // 首次点击开始后后端状态尚未回推前，以队列首个启用任务为准
     const firstEnabledTask = inst.selectedTasks.find((task) => task.enabled);
-    if (firstEnabledTask && isFishingTask(firstEnabledTask, taskEntriesByName)) {
+    if (firstEnabledTask && matches(firstEnabledTask)) {
       return true;
     }
   }
@@ -97,6 +104,8 @@ interface FishingOverlaySyncPayload {
   opacity: number;
   headerHeight: number;
   fishingActive: boolean;
+  pondActive: boolean;
+  pondSummary: boolean;
   preview: boolean;
   previewResetNonce: number;
   language: string;
@@ -163,6 +172,11 @@ export function useFishingOverlaySync(ready: boolean) {
       }
     };
   }, []);
+
+  const pondActive = useMemo(() => {
+    if (!trackActive || !activeTaskState) return false;
+    return isFishingOverlayActive({ ...activeTaskState, pondOnly: true });
+  }, [trackActive, activeTaskState]);
 
   const fishingActive = useMemo(() => {
     if (!trackActive || !activeTaskState) return false;
@@ -243,6 +257,8 @@ export function useFishingOverlaySync(ready: boolean) {
       opacity: fishingOverlay.opacity / 100,
       headerHeight: 36,
       fishingActive,
+      pondActive,
+      pondSummary: fishingOverlay.pondSummary === true,
       preview,
       previewResetNonce: fishingOverlayPreviewResetNonce,
       language,
@@ -255,6 +271,7 @@ export function useFishingOverlaySync(ready: boolean) {
     fishingOverlayPreview,
     fishingOverlayPreviewResetNonce,
     fishingActive,
+    pondActive,
     language,
   ]);
 }
