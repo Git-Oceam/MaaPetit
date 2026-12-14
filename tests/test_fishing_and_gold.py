@@ -453,7 +453,12 @@ class TestCoastalCastStrategyOption(unittest.TestCase):
         self.assertEqual(DEFAULT_COASTAL_CAST_STRATEGY, "center_recheck")
         self.assertIn("flick_cast", COASTAL_CAST_STRATEGY_SPECS)
         self.assertIn("center_recheck", COASTAL_CAST_STRATEGY_SPECS)
-        self.assertEqual(list(COASTAL_CAST_STRATEGY_SPECS), ["center_recheck", "flick_cast"])
+        self.assertEqual(list(COASTAL_CAST_STRATEGY_SPECS), ["center_recheck", "flick_cast", "motion_recheck"])
+        motion = resolve_coastal_cast_strategy("motion_recheck")
+        self.assertEqual(motion.key, "motion_recheck")
+        self.assertTrue(motion.verify_fish_before_release)
+        self.assertFalse(motion.predictive_lead)
+        self.assertFalse(motion.direct_first_move)
 
         self.assertEqual(normalize_coastal_cast_strategy(None), "center_recheck")
         self.assertEqual(normalize_coastal_cast_strategy(""), "center_recheck")

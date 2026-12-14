@@ -1092,6 +1092,7 @@ def _fish_confirmed_target(
             predictive_lead=predictive_lead,
             direct_first_move=direct_first_move,
             unhide_upward_on_miss=True,
+            motion_recheck=cast_strategy_key == "motion_recheck",
         )
         if aim_res.status == "stopped" or runtime.stopped:
             counters.stop_reason = "手动停止"

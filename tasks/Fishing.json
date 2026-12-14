@@ -483,6 +483,17 @@
               }
             }
           }
+        },
+        {
+          "name": "motion_recheck",
+          "label": "$option.CoastalFishing_CastStrategy.case.motion_recheck",
+          "pipeline_override": {
+            "MaaPetit_CoastalFishing": {
+              "custom_action_param": {
+                "cast_strategy": "motion_recheck"
+              }
+            }
+          }
         }
       ]
     },
@@ -930,6 +941,17 @@
             "MaaPetit_InlandLakeFishing": {
               "custom_action_param": {
                 "cast_strategy": "flick_cast"
+              }
+            }
+          }
+        },
+        {
+          "name": "motion_recheck",
+          "label": "$option.CoastalFishing_CastStrategy.case.motion_recheck",
+          "pipeline_override": {
+            "MaaPetit_InlandLakeFishing": {
+              "custom_action_param": {
+                "cast_strategy": "motion_recheck"
               }
             }
           }

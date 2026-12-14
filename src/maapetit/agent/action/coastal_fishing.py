@@ -4238,6 +4238,7 @@ class CoastalFishingAction(CustomAction):
                                             verify_fish_before_release=cast_strategy.verify_fish_before_release,
                                             predictive_lead=cast_strategy.predictive_lead,
                                             direct_first_move=cast_strategy.direct_first_move,
+                                            motion_recheck=cast_strategy.key == "motion_recheck",
                                         )
                                     if aim_res.status == "stopped" or runtime.stopped:
                                         return False

@@ -27,6 +27,7 @@ import cv2
 import numpy as np
 
 from maapetit.agent.img_types import Frame, MaskBool
+from maapetit.agent.cast_positioning import Arc, CastTrack, Offset, partial_arc, same_arc
 from maapetit.agent.coastal_ai import get_coastal_segmenter, get_fish_detector, get_reticle_classifier
 from maapetit.agent import debug_hud
 from maapetit.agent.daily.runtime import RESOURCE
@@ -159,6 +160,12 @@ COASTAL_CAST_STRATEGY_SPECS: dict[str, CoastalCastStrategySpec] = {
         verify_fish_before_release=True,
         predictive_lead=False,
         direct_first_move=True,
+    ),
+    "motion_recheck": CoastalCastStrategySpec(
+        key="motion_recheck",
+        label_zh="游向预判与落点复核",
+        verify_fish_before_release=True,
+        predictive_lead=False,  # Do not stack the legacy 42 px lead on the measured offset.
     ),
 }
 
@@ -4260,6 +4267,7 @@ def _compute_steering_step(
     evidence: _AimEvidence,
     runtime: RuntimeProtocol,
     direct_first_move: bool = False,
+    measured_lead: Offset = (0.0, 0.0),
 ) -> _SteeringMove | _LoopExit:
     """Advance `_AimPhase` by one tick and compute the reticle delta (or loop exit)."""
     if isinstance(phase, _AwaitingTarget):
@@ -4310,6 +4318,8 @@ def _compute_steering_step(
         return _SteeringMove(phase=probing, move=servo.probe_move(ret, probing))
 
     lead_x, lead_y = target.lead_offset(enabled=predictive_lead)
+    if not predictive_lead and ret.state == "miss" and dist > _CAST_DIRECT_NEAR_PX:
+        lead_x, lead_y = measured_lead
     direct = (
         direct_first_move and target.live_synced and isinstance(phase, _ApproachTarget)
         and dist > _CAST_DIRECT_MIN_DISTANCE
@@ -4502,6 +4512,7 @@ def _confirm_verified_hit(
     abort_check: Callable[[Frame, CastReticle | None], str | None] | None,
     move_fn: Callable[..., object],
     monotonic_fn: Callable[[], float],
+    motion_track: CastTrack | None = None,
 ) -> _VerifiedHitOutcome:
     """Recheck a coastal solid-ring lock before release, nudging once if off-center."""
     cur_target = _phase_target(phase)
@@ -4545,9 +4556,21 @@ def _confirm_verified_hit(
         if nearby is not None:
             edge_x, edge_y = nearby.cx - recheck_ret.cx, nearby.cy - recheck_ret.cy
             edge_dist = math.hypot(edge_x, edge_y)
+            min_offset = _COASTAL_CAST_CENTER_MIN_OFFSET
+            if motion_track is not None and center_nudges_done == 0 and edge_dist >= 14:
+                sx, sy = motion_track.observe(
+                    frame, now_t, recheck_fish, nearby.cx, nearby.cy, nearby.is_gold,
+                )
+                if sx or sy:
+                    # Keep the original one-nudge budget. If the fish is swimming
+                    # into the ring, the predicted offset reduces or cancels the move.
+                    edge_x += sx
+                    edge_y += sy
+                    edge_dist = math.hypot(edge_x, edge_y)
+                    min_offset = 14.0
             if (
                 center_nudges_done == 0
-                and edge_dist >= _COASTAL_CAST_CENTER_MIN_OFFSET
+                and edge_dist >= min_offset
                 and monotonic_fn() + _COASTAL_CAST_CENTER_RECHECK_HEADROOM_S < aim_deadline
             ):
                 step = min(_COASTAL_CAST_CENTER_STEP_FRACTION, _COASTAL_CAST_CENTER_MAX_STEP / edge_dist)
@@ -4577,6 +4600,8 @@ def _confirm_verified_hit(
 
     # Discard the old swimming vector, keep LMB held and re-aim within the
     # existing deadline, using the new fish position if one was found.
+    if motion_track is not None:
+        motion_track.reset()
     next_phase = phase
     next_now = now_t
     if relocated is not None:
@@ -4752,11 +4777,14 @@ def aim_and_cast_reticle(
     predictive_lead: bool = True,
     direct_first_move: bool = False,
     unhide_upward_on_miss: bool = False,
+    motion_recheck: bool = False,
 ) -> AimResult:
     """Hold Left Mouse Button and closed-loop steer the cast reticle onto a fish until solid HIT.
 
     - While holding LMB, the camera locks in place and mouse deltas move the 2D cast reticle.
     - With predictive lead enabled, uses live fish velocity to lead the target by up to 42 px.
+    - Motion recheck limits the lead to 6/12 px and can use a partial arc to steer once.
+      Neither a predicted point nor a partial arc can confirm a hit.
     - Coastal patrol rechecks a solid ring before release, nudges once toward a visible
       off-center fish and rechecks again. A persistent solid ring can still confirm a
       fish hidden by its glow.
@@ -4809,6 +4837,12 @@ def aim_and_cast_reticle(
     cached_ocean: Frame | None = None
     missing_ret_streak = 0
     center_nudges_done = 0
+    motion_track = CastTrack() if motion_recheck and verify_fish_before_release else None
+    if motion_track is not None:
+        predictive_lead = False
+    previous_arc: Arc | None = None
+    previous_arc_time = 0.0
+    arc_move_used = False
 
     def _detect_reticle(img: Frame, hint: tuple[int, int] | None = None) -> CastReticle | None:
         return detect_runtime_reticle(coastal, runtime, img, hint_xy=hint)
@@ -4862,6 +4896,8 @@ def aim_and_cast_reticle(
                     break
             if ret is None:
                 missing_ret_streak += 1
+                if motion_track is not None:
+                    motion_track.reset()
                 max_missing = 7 if unhide_upward_on_miss else 6
                 if debug_hud.is_active():
                     debug_hud.update_fishing(
@@ -4882,6 +4918,37 @@ def aim_and_cast_reticle(
                     if runtime.find_text(NO_STAMINA_KEYWORDS, roi=CENTER_TOAST_ROI, frame=frame, ignore_case=True) is not None:
                         loop_exit = _ExitStaminaExhausted(frame=frame)
                         break
+                # Never pass an inferred circle into hit confirmation, cancellation
+                # or gain calibration. Try one ordinary step on a fresh fish match.
+                if (motion_track is not None and not arc_move_used and missing_ret_streak <= 2
+                        and isinstance(phase, _ApproachTarget) and runtime.capture_vertical_scale == 1.0):
+                    arc = partial_arc(frame)
+                    if arc is not None and fishing_vision.is_tool_visible(frame):
+                        arc = None
+                    if arc is not None and same_arc(previous_arc, arc) and now_t - previous_arc_time <= 0.36:
+                        target = phase.target
+                        visible = _scan_fish(frame, None, target.first_live_snap)
+                        fresh = match_fish_shadow(
+                            select_fish_shadows(visible, quality_policy), (target.x, target.y),
+                            max_distance=_CAST_TARGET_SNAP_RADIUS if target.first_live_snap else 75.0,
+                            is_gold=target.is_gold,
+                        )
+                        if runtime.stopped:
+                            loop_exit = _ExitUserStopped(frame=frame)
+                            break
+                        if fresh is not None and task_time.monotonic() + _CAST_AIM_STEP_SETTLE_S < aim_deadline:
+                            hint = CastReticle(arc[0], arc[1], arc[2], 0.0, 0.0, 0, 0)
+                            distance = math.hypot(fresh.cx - hint.cx, fresh.cy - hint.cy)
+                            if distance > 34:
+                                dx, dy = servo.approach_move(hint, fresh.cx, fresh.cy, distance)
+                                servo.clear_history()
+                                relative_camera(runtime.controller, dx, dy, humanize=False)
+                                phase = _ApproachTarget(target=_TrackedFish.from_live(fresh, now_t))
+                                arc_move_used = True
+                                runtime.log("连续两帧识别到部分落点圆弧，向鱼影移动一次后重新确认。", detail=True)
+                                runtime.sleep(_CAST_AIM_STEP_SETTLE_S)
+                                continue
+                    previous_arc, previous_arc_time = arc, now_t
                 # On sunken inland ponds, the initial reticle can spawn tucked beneath the overhanging
                 # grass cliff lip at the bottom edge of the pond; nudging the reticle upward reveals it.
                 if unhide_upward_on_miss and not settling and missing_ret_streak in (2, 3, 4):
@@ -4902,6 +4969,7 @@ def aim_and_cast_reticle(
                 continue
 
             missing_ret_streak = 0
+            previous_arc = None
             cur_target = _phase_target(phase)
             if debug_hud.is_active():
                 debug_hud.update_fishing(
@@ -5041,6 +5109,7 @@ def aim_and_cast_reticle(
                     abort_check=abort_check,
                     move_fn=relative_camera,
                     monotonic_fn=task_time.monotonic,
+                    motion_track=motion_track,
                 )
                 if not isinstance(recheck_res, _RecheckContinue):
                     loop_exit = recheck_res
@@ -5083,6 +5152,7 @@ def aim_and_cast_reticle(
             # Cache ocean_mask once on the locked aiming camera (~3x faster loop) and mask out the
             # active cast reticle itself so its glowing ring/halo on dark night water is never
             # self-detected as a moving fish shadow.
+            measured_lead = (0.0, 0.0)
             if not rechecked:
                 ret_exclude = (float(ret.cx), float(ret.cy)) if ret.state in ("hit", "miss") else None
                 all_fishes = _scan_fish(frame, ret_exclude, _phase_first_live_snap(phase))
@@ -5095,6 +5165,14 @@ def aim_and_cast_reticle(
                     quality_policy=quality_policy,
                     runtime=runtime,
                 )
+                if motion_track is not None:
+                    if isinstance(phase, _ApproachTarget) and not phase.clamped_streak and ret.state == "miss":
+                        tracked = phase.target
+                        measured_lead = motion_track.observe(
+                            frame, now_t, all_fishes, tracked.x, tracked.y, tracked.is_gold,
+                        )
+                    else:
+                        motion_track.reset()
 
             clamp_outcome = _update_clamp_state(phase, ret, servo, runtime=runtime)
             if isinstance(clamp_outcome, _ExitNeedCancelPull):
@@ -5110,6 +5188,7 @@ def aim_and_cast_reticle(
                 evidence=evidence,
                 runtime=runtime,
                 direct_first_move=direct_pending,
+                measured_lead=measured_lead,
             )
             direct_pending = False
             if not isinstance(step_outcome, _SteeringMove):

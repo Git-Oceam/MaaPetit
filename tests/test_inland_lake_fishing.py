@@ -671,6 +671,7 @@ class InlandLakeFishingLoopTests(unittest.TestCase):
             (None, False, "落点复核微调"),
             ("flick_cast", True, "甩狙"),
             ("center_recheck", False, "落点复核微调"),
+            ("motion_recheck", False, "游向预判与落点复核"),
         ):
             with self.subTest(cast_strategy=raw_strategy):
                 world = _VirtualTileWorld(
@@ -727,6 +728,7 @@ class InlandLakeFishingLoopTests(unittest.TestCase):
                 self.assertTrue(result.succeeded)
                 self.assertEqual(len(aim_calls), 1)
                 self.assertEqual(aim_calls[0]["direct_first_move"], expected_direct)
+                self.assertEqual(aim_calls[0]["motion_recheck"], raw_strategy == "motion_recheck")
                 self.assertTrue(aim_calls[0]["verify_fish_before_release"])
                 self.assertFalse(aim_calls[0]["predictive_lead"])
                 self.assertTrue(any(f"抛竿策略：{expected_label}" in msg for msg in world.logs))
